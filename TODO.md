@@ -1,5 +1,9 @@
 # TODO
 
+## Drop "local-multiplayer" from the README and the npm description (Jay, 2026-12-30: yes)
+
+From the 2026-12-30 audit of the `@rific` and `@tastic` packages. One-player games use this package too. "For React Native games" is enough. Goes out with the next release.
+
 ## Game Center (2026-10-19)
 
 Report unlocks (and maybe best scores) to Apple's Game Center as well as keeping them here. Raised during SolitaireTastic's first App Store submission; not needed for a release, come back to it once SolitaireTastic, LightCycles and Snake are live.
