@@ -17,7 +17,7 @@ npm run build        # tsup, outputs CJS + ESM + types to dist/
 npm run build:watch  # tsup --watch
 npm run lint         # ESLint
 npm run fix          # ESLint --fix
-npm test             # Jest (132 tests)
+npm test             # Jest (156 tests)
 npm run test:watch   # Jest in watch mode
 npm run typecheck    # TypeScript type check (tsc --noEmit)
 npm run verify       # lint + test + typecheck + build, in that order
@@ -55,9 +55,12 @@ src/
   achievementsValidation.ts - DEFAULT_UNLOCKED_ACHIEVEMENTS, isValidUnlockedAchievements
   achievementsSlice.ts      - createAchievementsSlice: { stats, unlocked } as a Redux slice (on @rific/core's createSettingsSlice), sanitizing what rehydrates
   useAchievements.ts        - the hook over that slice: mount-time self-healing backfill + recordOutcome/resetAll/removeProfile
+  game-center/              - the `./game-center` subpath (see 2026-12-30 below)
+    index.ts                - its barrel
+    gameCenter.ts           - useGameCenterAchievements (signs in, and reports the device owner's unlocks), getGameCenterIds, hasGameCenter, showGameCenterAchievements
   __tests__/
     fixtures.ts             - TestStats/TEST_CATALOG/applyTestOutcome - a miniature consumer, exercising the exact composition pattern the README documents
-    achievementEngine.test.ts, achievementsValidation.test.ts, catalogRows.test.ts, outcomeRecord.test.ts, streaks.test.ts, tieredFamily.test.ts, achievementsSlice.test.ts, useAchievements.test.tsx
+    achievementEngine.test.ts, achievementsValidation.test.ts, catalogRows.test.ts, outcomeRecord.test.ts, streaks.test.ts, tieredFamily.test.ts, achievementsSlice.test.ts, useAchievements.test.tsx, gameCenter.test.tsx
 ```
 
 Generalized from LightCycles' own `src/constants/achievements.ts`, `src/utils/achievementEngine.ts`, `src/utils/statsEngine.ts` and `src/hooks/useGameStats.tsx`. LightCycles' `StatsState` was used only as an *example* of a game-supplied shape - deliberately not copied, since its `vsCpu`/`twoPlayer`/`colors` fields are LightCycles-specific.
@@ -88,6 +91,20 @@ Both landed together in the 0.1.2 patch release. Each was found duplicated (byte
   - `deviceMarker` is `profileId !== null && scope === 'device'` - true only when a `scope: 'device'` achievement is being viewed from *inside* a specific profile's own tab, so that tab can render an "applies to everyone" marker on it. It's never true on the "All Profiles" tab (`profileId === null`), since there's no other tab there to distinguish it from.
   - `src/__tests__/catalogRows.test.ts` is an entirely new suite, covering the formatter's day-boundary cases (today / exactly 1 day / N days), device-vs-profile scope resolution (including "All Profiles" never setting `deviceMarker`), locked-vs-unlocked `progress`, tier color resolution (default map and override), and catalog-order preservation.
 
+## 2026-12-30 - Game Center (not released)
+
+Jay's decision: one profile per device, the owner, reports to Game Center. TODO.md's "Game Center" has the whole of it and what's left.
+
+- **The native code is in this package, not one of its own (Jay, 2026-12-30:** "I can't think of any reason a game would include achievements but opt out of the game center"). It was going to be a separate package, to keep GameKit out of games without it, and there are none. It has its own entry, `./game-center`, so the engine still loads with no native code behind it.
+- **`ios/TasticGameCenterModule.swift` only signs in, reports ids as complete and opens Apple's screen.** Which ids, and when, is decided in JS. `authenticateHandler` is set once and GameKit calls it many times, so the player is an event (`onPlayer`), never a promise.
+- **Nobody is asked to sign in until a profile is the owner:** there'd be nothing to report.
+- **It watches the unlock map, not `recordOutcome`'s result,** so unlocks from before signing in or being crowned, and the re-sweep's, are reported with no code of their own.
+- **What was sent is a ref keyed by the Game Center player, never saved.** Sending everything again each launch heals a report Apple missed. Ids are marked sent before the call and unmarked if it fails, so a change that lands meanwhile doesn't send them twice.
+- **The module is read off `globalThis.expo.modules`,** as `@tastic/input/keys` does, so nothing here imports from Expo and a build without it does nothing.
+- **No config plugin:** the entitlement is one line in the app's `app.json` (README, "Setting up an app").
+- **Seen on the iPad simulator (iOS 27, 2026-12-30), in a throwaway app with no Apple account:** the module links and loads, no sign-in before there's an owner, GameKit's handler answers with `playerId: null` once there is one, a second `signIn()` is harmless, and a report while signed out rejects with GameKit's own error. **Never seen:** Apple's sign-in screen, a signed-in player, a report arriving, or the achievements screen (it does nothing while signed out). GameKit doesn't always call the handler in the simulator: it couldn't start its sign-in overlay there (`GameOverlayUI` in the log).
+- **Expo links dev dependencies too** (`expo-modules-autolinking`'s `resolution.js`), so an app that has this package only for `@tastic/hud`'s types gets GameKit in its next build after updating. TODO.md has the fix.
+
 ## Public API
 
 From `src/index.ts` - see the README for usage of each.
@@ -101,16 +118,20 @@ From `src/index.ts` - see the README for usage of each.
 - Validation: `DEFAULT_UNLOCKED_ACHIEVEMENTS`, `isValidUnlockedAchievements`
 - Persistence: `createAchievementsSlice`, `CreateAchievementsSliceOptions`, `AchievementsSlice`, `AchievementsActions`, `AchievementsState`, `useAchievements`, `UseAchievementsOptions`, `UseAchievementsResult`, `RecordOutcomeResult`
 
+From `src/game-center/index.ts` (`@tastic/achievements/game-center`): `useGameCenterAchievements`, `UseGameCenterAchievementsOptions`, `getGameCenterIds`, `hasGameCenter`, `showGameCenterAchievements`
+
 ## Peer Dependencies
 
 - `react` >=19.0.0 and `react-redux` >=9.0.0 (`useAchievements`), `@rific/core` >=0.2.0 (`createAchievementsSlice` builds on its `createSettingsSlice`; 0.2.0 is the first with its REHYDRATE backfill). All three also carried in `devDependencies`, plus `@reduxjs/toolkit` for the tests' `configureStore`. The engine is plain functions.
+
+- `expo-modules-core` >=1.0.0, optional: what `ios/` builds against. No TypeScript here imports it.
 
 No React Native, Paper, Skia or Reanimated peers - nothing here renders.
 
 ## Testing
 
 - Framework: Jest (`@infinitetoken/jest-config/react-native`), jsdom environment
-- 8 suites, 132 tests (2026-10-07); no `__mocks__/` directory is needed. The hook tests run against a real `configureStore` holding just the slice, seeded through a REHYDRATE action the way redux-persist would.
+- 9 suites, 156 tests (2026-12-30); no `__mocks__/` directory is needed. The hook tests run against a real `configureStore` holding just the slice, seeded through a REHYDRATE action the way redux-persist would.
 - Coverage (measured 2026-09-02): **99.55 / 95.09 / 89.06 / 100** (statements/branches/functions/lines), against the shared preset's 70% floor - no local `coverageThreshold` override
 - `src/__tests__/fixtures.ts` is a miniature consumer of the whole package (its own `TestStats`, catalog and `applyTestOutcome` funnel), so the tests exercise the exact composition the README documents rather than a synthetic shape
 
@@ -118,4 +139,4 @@ No React Native, Paper, Skia or Reanimated peers - nothing here renders.
 
 Enforced by ESLint + Prettier, run `npm run lint` before finishing any task. Single quotes, no semicolons, no trailing commas, print width 1000; `simple-import-sort` on imports/exports; `package-json/order-properties` and `sort-collections` on `package.json` itself.
 
-`tsconfig.json` is `extends: "@infinitetoken/tsconfig/react-native"` with `include: ["src"]`, no local compiler-option overrides (no `exclude` needed - there's no `src/__mocks__`). `eslint.config.cjs` and `jest.config.cjs` are both bare one-line re-exports of the shared presets, with no options. `tsup.config.cjs` is `require('@infinitetoken/tsconfig/tsup/lib')()`.
+`tsconfig.json` is `extends: "@infinitetoken/tsconfig/react-native"` with `include: ["src"]`, no local compiler-option overrides (no `exclude` needed - there's no `src/__mocks__`). `eslint.config.cjs` and `jest.config.cjs` are both bare one-line re-exports of the shared presets, with no options. `tsup.config.cjs` passes the shared lib preset its two entries.

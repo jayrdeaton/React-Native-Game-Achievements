@@ -1,7 +1,7 @@
 {
   "name": "@tastic/achievements",
   "version": "0.6.1",
-  "description": "Achievement and stats engine for local-multiplayer React Native games: a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the win/day-streak primitives a game's own outcome funnel composes",
+  "description": "Achievement and stats engine for local-multiplayer React Native games: a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the win/day-streak primitives a game's own outcome funnel composes, plus Apple Game Center reporting in the ./game-center subpath",
   "keywords": [
     "react-native",
     "expo",
@@ -11,7 +11,8 @@
     "stats",
     "streaks",
     "leaderboard",
-    "progression"
+    "progression",
+    "game-center"
   ],
   "homepage": "https://github.com/jayrdeaton/react-native-game-achievements#readme",
   "bugs": {
@@ -32,7 +33,15 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
-    }
+    },
+    "./game-center": {
+      "react-native": "./src/game-center/index.ts",
+      "browser": "./src/game-center/index.ts",
+      "types": "./dist/game-center/index.d.ts",
+      "import": "./dist/game-center/index.mjs",
+      "require": "./dist/game-center/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -41,6 +50,8 @@
   "files": [
     "dist",
     "src",
+    "ios",
+    "expo-module.config.json",
     "!src/__tests__",
     "!src/__mocks__"
   ],
@@ -62,31 +73,38 @@
   },
   "prettier": "@infinitetoken/eslint-config/prettier",
   "devDependencies": {
-    "@infinitetoken/eslint-config": "0.2.1",
-    "@infinitetoken/jest-config": "^0.5.2",
-    "@infinitetoken/tsconfig": "^0.6.0",
-    "@reduxjs/toolkit": "^2.13.0",
-    "@rific/core": "^0.5.0",
+    "@infinitetoken/eslint-config": "^0.3.0",
+    "@infinitetoken/jest-config": "^0.5.3",
+    "@infinitetoken/tsconfig": "^0.7.0",
+    "@reduxjs/toolkit": "^2.17.0",
+    "@rific/core": "^0.5.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/jest": "^30.0.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-native": "^5.0.0",
+    "expo-modules-core": "^58.2.4",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "prettier": "^3.9.10",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "react-redux": "^9.3.0",
-    "tsup": "^8.5.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-redux": "^9.3.3",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "@rific/core": ">=0.2.0",
+    "expo-modules-core": ">=1.0.0",
     "react": ">=19.0.0",
     "react-redux": ">=9.0.0"
+  },
+  "peerDependenciesMeta": {
+    "expo-modules-core": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"

@@ -92,6 +92,8 @@ evaluation, namespacing and persistence machinery.
 - **`mapUnlocksBySeat` / `broadcastDeviceUnlocks`**: `recordOutcome`'s `profiles` result is keyed by
   profile id; a local-multiplayer screen thinks in seats. These translate one into the other and
   add the device-wide unlocks each seat should actually be told about.
+- **`useGameCenterAchievements`** and the rest of `@tastic/achievements/game-center`: signs in to
+  Apple's Game Center and reports one profile's unlocks there. See "Game Center" below.
 - **`getAchievementCatalogRows` / `defaultFormatUnlockedLabel`**: the per-achievement
   scope/`unlockedAt`/`progress`/tier-color computation an achievements-catalog screen's own
   `ACHIEVEMENT_CATALOG.map()` loop hand-rolls, plus the "Unlocked N days ago" label formatter.
@@ -334,6 +336,66 @@ export const { evaluateUnlockedIds, evaluateUnlockedIdsForProfile, unlockedKey }
 `TStats`-shaped view from one profile's own bucket. The returned `evaluateUnlockedIdsForProfile`
 runs that view through profile-scoped evaluation for you, so a `scope: 'device'` achievement still
 can't leak into a profile's own unlock namespace.
+
+## Game Center
+
+`@tastic/achievements/game-center` reports one profile's unlocks to Apple's Game Center. Game Center belongs to
+the Apple account signed in on the device, and a device can have many profiles, so exactly one of them
+reports: the owner ([`@tastic/profile`](https://github.com/jayrdeaton/react-native-game-profile)'s
+`getOwner`, marked with a crown in Edit Profile). Everyone else's unlocks stay in the game. A game that
+doesn't call it is unaffected.
+
+```tsx
+import { useGameCenterAchievements } from '@tastic/achievements/game-center'
+import { getOwner } from '@tastic/profile'
+
+useGameCenterAchievements({
+  profileId: getOwner(profiles)?.id ?? null,
+  achievements: ACHIEVEMENT_CATALOG,
+  unlocked: unlockedAchievements, // from useAchievements
+  idPrefix: 'klondike.',
+  onError: (error) => log.warn('Game Center', error) // optional
+})
+```
+
+Mount it once, beside `useAchievements`. It signs in as soon as there's an owner, which can put up Apple's
+sign-in screen, and never asks before that. Apple's own banner for an achievement stays off, so a game's
+toast is the only one. `onError` gets a report Game Center didn't take: the device was offline, or an id
+isn't in App Store Connect.
+
+`showGameCenterAchievements()` opens Apple's achievements screen over the app, for a button of your own, and
+`hasGameCenter()` says whether to draw one: it's false on Android, on the web and in a build without the
+native code, where the hook does nothing.
+
+It follows the unlock map, so what the owner unlocked before signing in, or before being marked, is
+reported too. Each id goes once per player while the app runs, and all of them again on the next
+launch, so nothing is saved for it; a report that fails is tried again the next time any of these
+options changes. Nothing is taken back: Game Center keeps what an earlier owner, or stats since reset,
+had reported.
+
+Each achievement's id in App Store Connect is `idPrefix` plus its catalog id, and can't be changed there
+once it's made. An app has one list, so give each game in a pack its own prefix. Apple takes 100
+achievements an app; `achievements` can be part of a catalog when a pack has more. Leave out
+`scope: 'device'` ones, which no profile unlocks and so are never reported. `getGameCenterIds(achievements,
+unlocked, profileId, idPrefix)` is the list on its own.
+
+### Setting up an app
+
+1. Turn on the capability in `app.json`, and make a new native build. An over-the-air update can't add it.
+
+   ```json
+   { "expo": { "ios": { "entitlements": { "com.apple.developer.game-center": true } } } }
+   ```
+
+2. In App Store Connect, add each achievement under the app's Game Center page, with the id above.
+
+The native code comes with this package, so Expo links it into every iOS app that installs it, a
+development dependency included. An app that has the package only for its types can leave it out, in its
+`package.json`:
+
+```json
+{ "expo": { "autolinking": { "exclude": ["@tastic/achievements"] } } }
+```
 
 ## Building an achievements-catalog screen
 
