@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { isAchievementUnlocked } from '../achievementEngine'
-import { UnlockedAchievementsState } from '../types'
+import { AchievementScope, UnlockedAchievementsState } from '../types'
 
 interface TasticGameCenterModule {
   // The player's gamePlayerID, or null while nobody is signed in.
@@ -32,14 +32,20 @@ function useGameCenterPlayer(enabled: boolean): string | null {
   return playerId
 }
 
+// What's read of a catalog's entries.
+type GameCenterAchievement = { id: string; scope?: AchievementScope }
+
 export interface UseGameCenterAchievementsOptions {
-  // The one profile whose unlocks go to Game Center: the device's owner (@tastic/profile's getOwner), or null while nobody
-  // is marked, when the player isn't asked to sign in either. Game Center has one player per device and a device has many
-  // profiles, so everyone else's unlocks stay in the game.
+  // Whether to sign in and report at all: false while the device has profiles and none is marked the owner, and until the
+  // roster has been read.
+  enabled: boolean
+  // Whose unlocks go to Game Center: the device's owner (@tastic/profile's getOwner), or null for the device-wide unlocks, on
+  // a device with no profiles. Game Center has one player per device and a device can have many profiles, so everyone else's
+  // unlocks stay in the game.
   profileId: string | null
   // The achievements set up in App Store Connect: a game's catalog, or part of it (Apple takes 100 an app, which a pack
   // of games can pass).
-  achievements: readonly { id: string }[]
+  achievements: readonly GameCenterAchievement[]
   // The game's unlock map (useAchievements' unlockedAchievements).
   unlocked: UnlockedAchievementsState
   // What every one of this game's ids starts with in App Store Connect, e.g. 'klondike.'. An app has one list of
@@ -49,19 +55,20 @@ export interface UseGameCenterAchievementsOptions {
   onError?: (error: unknown) => void
 }
 
-// The App Store Connect ids of what a profile has unlocked, in the order of `achievements`. A `scope: 'device'`
-// achievement is never one of them: no profile unlocks it, so it can't be put down to the owner.
-export function getGameCenterIds(achievements: readonly { id: string }[], unlocked: UnlockedAchievementsState, profileId: string, idPrefix: string): string[] {
-  return achievements.filter(({ id }) => isAchievementUnlocked(unlocked, id, profileId)).map(({ id }) => `${idPrefix}${id}`)
+// The App Store Connect ids of what a profile has unlocked, or the device with null, in the order of `achievements`. A
+// `scope: 'device'` achievement is never one of them, even for the device: no profile can unlock it, so it has no place in
+// App Store Connect, where an owner could never earn it.
+export function getGameCenterIds(achievements: readonly GameCenterAchievement[], unlocked: UnlockedAchievementsState, profileId: string | null, idPrefix: string): string[] {
+  return achievements.filter(({ id, scope }) => scope !== 'device' && isAchievementUnlocked(unlocked, id, profileId)).map(({ id }) => `${idPrefix}${id}`)
 }
 
-// Reports the owner's unlocks to Game Center. It follows the unlock map rather than each round's result, so what was
+// Reports the owner's unlocks to Game Center, or the device's where it has no profiles. It follows the unlock map rather than each round's result, so what was
 // unlocked before the player signed in, before a profile was marked the owner, or by useAchievements' re-sweep goes too.
 // Each id is reported once for each player while the app runs, and all of them again on the next launch, so one Apple
 // missed is sent again without anything being saved here. One that fails is tried again the next time any option
 // changes. Nothing is ever taken back: Game Center keeps what a former owner, or stats since reset, had reported.
-export function useGameCenterAchievements({ profileId, achievements, unlocked, idPrefix, onError }: UseGameCenterAchievementsOptions): void {
-  const playerId = useGameCenterPlayer(profileId !== null)
+export function useGameCenterAchievements({ enabled, profileId, achievements, unlocked, idPrefix, onError }: UseGameCenterAchievementsOptions): void {
+  const playerId = useGameCenterPlayer(enabled)
   const sent = useRef<{ playerId: string | null; ids: Set<string> }>({ playerId: null, ids: new Set() })
   // Read through a ref, so an inline function doesn't run the effect every render.
   const latestOnError = useRef(onError)
@@ -71,7 +78,7 @@ export function useGameCenterAchievements({ profileId, achievements, unlocked, i
 
   useEffect(() => {
     if (sent.current.playerId !== playerId) sent.current = { playerId, ids: new Set() }
-    if (playerId === null || profileId === null) return
+    if (!enabled || playerId === null) return
     const { ids } = sent.current
     const fresh = getGameCenterIds(achievements, unlocked, profileId, idPrefix).filter((id) => !ids.has(id))
     if (fresh.length === 0) return
@@ -82,7 +89,7 @@ export function useGameCenterAchievements({ profileId, achievements, unlocked, i
         fresh.forEach((id) => ids.delete(id))
         latestOnError.current?.(error)
       })
-  }, [playerId, profileId, achievements, unlocked, idPrefix])
+  }, [enabled, playerId, profileId, achievements, unlocked, idPrefix])
 }
 
 // Whether this build has Game Center at all: an iOS app built with this package's native code. Not whether anyone is

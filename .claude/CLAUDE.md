@@ -4,9 +4,9 @@ This file provides guidance to Claude Code when working in this repository.
 
 # @tastic/achievements
 
-Achievement and stats engine for local-multiplayer React Native games - a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the outcome-record/streak primitives a game's own funnel composes.
+Achievement and stats engine for React Native games - a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the outcome-record/streak primitives a game's own funnel composes.
 
-Headless by design: nothing here renders. The achievements *screen* is built from `@tastic/hud`'s `BaseStatsScreen`/`StatSection`/`StatRow`/`AchievementRow`, which take precomputed values (`badgeColor`, `unlockedLabel`, `progress`) and hold no opinion about how they were derived. This package is the deriving half. The two are deliberately not merged - see the extraction rationale below.
+Headless by design: nothing here renders. The achievements *screen* is built from `Page` (`@rific/dialogs`) and `@tastic/hud`'s `StatSection`/`StatRow`/`AchievementRow`, which take precomputed values (`badgeColor`, `unlockedLabel`, `progress`) and hold no opinion about how they were derived. This package is the deriving half. The two are deliberately not merged - see the extraction rationale below.
 
 Part of the `@tastic`/`@rific` package ecosystem. Published to npm as `@tastic/achievements`.
 
@@ -17,7 +17,7 @@ npm run build        # tsup, outputs CJS + ESM + types to dist/
 npm run build:watch  # tsup --watch
 npm run lint         # ESLint
 npm run fix          # ESLint --fix
-npm test             # Jest (156 tests)
+npm test             # Jest (158 tests)
 npm run test:watch   # Jest in watch mode
 npm run typecheck    # TypeScript type check (tsc --noEmit)
 npm run verify       # lint + test + typecheck + build, in that order
@@ -97,13 +97,14 @@ Jay's decision: one profile per device, the owner, reports to Game Center. TODO.
 
 - **The native code is in this package, not one of its own (Jay, 2026-12-30:** "I can't think of any reason a game would include achievements but opt out of the game center"). It was going to be a separate package, to keep GameKit out of games without it, and there are none. It has its own entry, `./game-center`, so the engine still loads with no native code behind it.
 - **`ios/TasticGameCenterModule.swift` only signs in, reports ids as complete and opens Apple's screen.** Which ids, and when, is decided in JS. `authenticateHandler` is set once and GameKit calls it many times, so the player is an event (`onPlayer`), never a promise.
-- **Nobody is asked to sign in until a profile is the owner:** there'd be nothing to report.
+- **`enabled` and `profileId` are separate,** since a null `profileId` means the device here as everywhere else in the package. A device with no profiles reports its device-wide unlocks (Jay, 2026-12-30), and one with profiles and no owner is off: nobody is asked to sign in, and nothing is sent. The host decides which, and waits for its roster first.
+- **`scope: 'device'` entries are never reported,** not even for the device: an owner could never earn one, so they stay out of App Store Connect.
 - **It watches the unlock map, not `recordOutcome`'s result,** so unlocks from before signing in or being crowned, and the re-sweep's, are reported with no code of their own.
 - **What was sent is a ref keyed by the Game Center player, never saved.** Sending everything again each launch heals a report Apple missed. Ids are marked sent before the call and unmarked if it fails, so a change that lands meanwhile doesn't send them twice.
 - **The module is read off `globalThis.expo.modules`,** as `@tastic/input/keys` does, so nothing here imports from Expo and a build without it does nothing.
 - **No config plugin:** the entitlement is one line in the app's `app.json` (README, "Setting up an app").
 - **Seen on the iPad simulator (iOS 27, 2026-12-30), in a throwaway app with no Apple account:** the module links and loads, no sign-in before there's an owner, GameKit's handler answers with `playerId: null` once there is one, a second `signIn()` is harmless, and a report while signed out rejects with GameKit's own error. **Never seen:** Apple's sign-in screen, a signed-in player, a report arriving, or the achievements screen (it does nothing while signed out). GameKit doesn't always call the handler in the simulator: it couldn't start its sign-in overlay there (`GameOverlayUI` in the log).
-- **Expo links dev dependencies too** (`expo-modules-autolinking`'s `resolution.js`), so an app that has this package only for `@tastic/hud`'s types gets GameKit in its next build after updating. TODO.md has the fix.
+- **Expo links dev dependencies too** (`expo-modules-autolinking`'s `resolution.js`), so an app that has this package only for `@tastic/hud`'s types gets GameKit in its next build after updating. `@tastic/hud` needs none of this package's types since 0.56.0, so an app that isn't a game can drop it.
 
 ## Public API
 
@@ -126,12 +127,12 @@ From `src/game-center/index.ts` (`@tastic/achievements/game-center`): `useGameCe
 
 - `expo-modules-core` >=1.0.0, optional: what `ios/` builds against. No TypeScript here imports it.
 
-No React Native, Paper, Skia or Reanimated peers - nothing here renders.
+No Paper, Skia or Reanimated peers - nothing here renders. `@rific/core`'s entry imports `react-native` since 0.6.0 (its window hooks and Back button), so it's a dev dependency here for the types, and a small mock in the tests.
 
 ## Testing
 
 - Framework: Jest (`@infinitetoken/jest-config/react-native`), jsdom environment
-- 9 suites, 156 tests (2026-12-30); no `__mocks__/` directory is needed. The hook tests run against a real `configureStore` holding just the slice, seeded through a REHYDRATE action the way redux-persist would.
+- 9 suites, 158 tests (2026-12-30); one mock, `src/__mocks__/react-native.ts`, only so `@rific/core`'s entry loads. The hook tests run against a real `configureStore` holding just the slice, seeded through a REHYDRATE action the way redux-persist would.
 - Coverage (measured 2026-09-02): **99.55 / 95.09 / 89.06 / 100** (statements/branches/functions/lines), against the shared preset's 70% floor - no local `coverageThreshold` override
 - `src/__tests__/fixtures.ts` is a miniature consumer of the whole package (its own `TestStats`, catalog and `applyTestOutcome` funnel), so the tests exercise the exact composition the README documents rather than a synthetic shape
 

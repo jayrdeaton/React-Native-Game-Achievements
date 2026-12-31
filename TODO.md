@@ -1,14 +1,10 @@
 # TODO
 
-## Drop "local-multiplayer" from the README and the npm description (Jay, 2026-12-30: yes)
-
-From the 2026-12-30 audit of the `@rific` and `@tastic` packages. One-player games use this package too. "For React Native games" is enough. Goes out with the next release.
-
 ## Game Center (raised 2026-10-19, decided 2026-12-30)
 
 Report unlocks to Apple's Game Center as well as keeping them here. Raised during SolitaireTastic's first App Store submission and left until the first games were live.
 
-**Decided by Jay (2026-12-30):** one profile per device reports to Game Center, the device's owner, marked with a crown in Edit Profile beside Favorite. Game Center belongs to the Apple account signed in on the device while Tastic profiles are family members sharing one device, so everyone else's unlocks stay in the game.
+**Decided by Jay (2026-12-30):** one profile per device reports to Game Center, the device's owner, marked with a crown in Edit Profile beside Favorite. Game Center belongs to the Apple account signed in on the device while Tastic profiles are family members sharing one device, so everyone else's unlocks stay in the game. A device with no profiles reports its own, device-wide unlocks ("Yes, report those too"); once it has a profile, nothing goes until one is the owner.
 
 **Suggested with it, not answered yet:** achievements only, with leaderboards staying on Tastic-Server (each profile already has its own player there); and CardTastic first, then each game at its next native build.
 
@@ -16,13 +12,12 @@ Built, not released:
 
 - **The owner:** `Profile.owner` in `@tastic/profile`, with `getOwner` and Edit Profile's Owner row (drawn when the game passes `ownerCaption`).
 - **Signing in and reporting:** `@tastic/achievements/game-center`, with its own native module in `ios/` (README, "Game Center"). In this package and not one of its own, since every game with achievements is to have Game Center (Jay, 2026-12-30). Ours rather than `expo-game-center` 1.0.1 (read 2026-12-30): that one can settle its sign-in promise more than once (GameKit calls the handler several times), always shows Apple's banner over a game's own toasts, reports one achievement a call, uses the deprecated `GKScore`, and depends on SDK 49's config plugins.
+- **The shell:** `PackDefinition.gameCenter` turns it on for a pack: the Owner switch on Edit Profile, and reporting in every `createGameStats` (`@tastic/shell`'s README, "Game Center"). CardTastic keeps its own stats, so it calls the shell's `useGameCenter` in `stores/gameStats.tsx`.
 
 Still to do:
 
 - **See a real report arrive.** That needs an app with Game Center turned on and an achievement in App Store Connect, and an Apple account signed in to Game Center on the device. CardTastic will be the first.
-- **A device with no profiles:** nobody is the owner there, so nothing is reported. Ask Jay whether its device-wide unlocks should be.
-- **The shell:** pass `ownerCaption` to `EditProfileScreen` on iOS, and mount the hook in `createGameStats`.
-- **Apps that aren't games:** HowBig, ShiftingBorders, DistantCousins and ChatterBox have this package in devDependencies only because `@tastic/hud/chrome` reaches `AchievementCatalogSection.tsx`, which imports the type `AchievementCatalogRow` (removing the package from HowBig fails its typecheck there and nowhere else, 2026-12-30). Expo links dev dependencies, so each would get GameKit in its next build after updating. The fix is in the hud: write that row type there, then drop the package from those apps.
+- **Apps that aren't games:** HowBig, ShiftingBorders, DistantCousins and ChatterBox have this package in devDependencies only for a type `@tastic/hud/chrome` used to import. It hasn't since hud 0.56.0, so each drops the package when it takes that version or later. Expo links dev dependencies, so each would get GameKit in its next build otherwise.
 - **App Store Connect, per app:** each achievement needs an id (permanent once made), a title, text for before and after it's earned, points and a 1024px image. Apple's limits are 100 achievements and 1,000 points an app, 100 points each. CardTastic's 40 or so fit (a tiered family is three achievements); PuckTastic's own catalogs come to more than 100, so a pack picks which to list.
 
 ## Code review of the apps (2026-12-24)

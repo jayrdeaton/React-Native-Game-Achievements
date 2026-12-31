@@ -35,7 +35,7 @@ function installNative(playerId: string | null = 'G:1') {
 }
 
 function render(overrides: Partial<UseGameCenterAchievementsOptions> = {}) {
-  const initialProps: UseGameCenterAchievementsOptions = { profileId: OWNER, achievements: TEST_CATALOG, unlocked: unlockedBy(OWNER, 'first_game'), idPrefix: 'test.', ...overrides }
+  const initialProps: UseGameCenterAchievementsOptions = { enabled: true, profileId: OWNER, achievements: TEST_CATALOG, unlocked: unlockedBy(OWNER, 'first_game'), idPrefix: 'test.', ...overrides }
   const { rerender, unmount } = renderHook((props: UseGameCenterAchievementsOptions) => useGameCenterAchievements(props), { initialProps })
   let props = initialProps
   // Async, so a report that settles does so before the next change.
@@ -58,6 +58,11 @@ describe('getGameCenterIds', () => {
 
   it('leaves out what was unlocked device-wide', () => {
     expect(getGameCenterIds(TEST_CATALOG, unlockedBy(null, 'first_game', 'flawless_debut'), OWNER, 'test.')).toEqual([])
+  })
+
+  it("is the device's own unlocks with no profile, without the device-scoped ones an owner could never earn", () => {
+    const unlocked = { ...unlockedBy(null, 'first_game', 'flawless_debut'), ...unlockedBy(KID, 'total_wins_bronze') }
+    expect(getGameCenterIds(TEST_CATALOG, unlocked, null, 'test.')).toEqual(['test.first_game'])
   })
 
   it('leaves out an unlock that is not in the list it is given', () => {
@@ -87,12 +92,21 @@ describe('useGameCenterAchievements', () => {
     expect(reportAchievements).not.toHaveBeenCalled()
   })
 
-  it('asks nobody to sign in until a profile is the owner', async () => {
+  it("reports the device's unlocks where it has no profiles, and stops while a new profile isn't the owner", async () => {
+    const { reportAchievements, listeners } = installNative()
+    const { update } = render({ profileId: null, unlocked: unlockedBy(null, 'first_game') })
+    expect(reportAchievements.mock.calls).toEqual([[['test.first_game']]])
+    await update({ enabled: false, unlocked: unlockedBy(null, 'first_game', 'total_wins_bronze') })
+    expect(reportAchievements).toHaveBeenCalledTimes(1)
+    expect(listeners.size).toBe(0)
+  })
+
+  it('asks nobody to sign in while it is off', async () => {
     const { signIn, listeners, reportAchievements } = installNative()
-    const { update } = render({ profileId: null })
+    const { update } = render({ enabled: false, profileId: null })
     expect(signIn).not.toHaveBeenCalled()
     expect(listeners.size).toBe(0)
-    await update({ profileId: OWNER })
+    await update({ enabled: true, profileId: OWNER })
     expect(signIn).toHaveBeenCalledTimes(1)
     expect(reportAchievements.mock.calls).toEqual([[['test.first_game']]])
   })

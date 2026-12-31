@@ -1,13 +1,14 @@
 # @tastic/achievements
 
-Achievement and stats engine for local-multiplayer React Native games. A tiered achievement catalog
+Achievement and stats engine for React Native games. A tiered achievement catalog
 evaluated as pure predicates over whatever stats shape your game defines, per-profile unlock
 namespacing, Redux-backed persistence with a self-healing re-sweep, and the win/day-streak
 primitives your own outcome funnel composes.
 
 Deliberately headless: nothing here renders. The achievements *screen* is built from
-[`@tastic/hud`](https://github.com/jayrdeaton/react-native-hud)'s `BaseStatsScreen`, `StatSection`,
-`StatRow` and `AchievementRow`, which take precomputed values and hold no opinion about how they
+`Page` from [`@rific/dialogs`](https://github.com/jayrdeaton/React-Native-Dialogs) and
+[`@tastic/hud`](https://github.com/jayrdeaton/React-Native-Hud)'s `StatSection`, `StatRow` and
+`AchievementRow`, which take precomputed values and hold no opinion about how they
 were derived. This package is the other half - the deriving.
 
 ## Why generic over your own stats type?
@@ -90,7 +91,7 @@ evaluation, namespacing and persistence machinery.
 - **`useAchievements`**: the hook over that slice: runs the self-healing re-sweep and gives you one
   `recordOutcome` funnel that stores and reports what just unlocked.
 - **`mapUnlocksBySeat` / `broadcastDeviceUnlocks`**: `recordOutcome`'s `profiles` result is keyed by
-  profile id; a local-multiplayer screen thinks in seats. These translate one into the other and
+  profile id; a screen shared by several players thinks in seats. These translate one into the other and
   add the device-wide unlocks each seat should actually be told about.
 - **`useGameCenterAchievements`** and the rest of `@tastic/achievements/game-center`: signs in to
   Apple's Game Center and reports one profile's unlocks there. See "Game Center" below.
@@ -342,15 +343,18 @@ can't leak into a profile's own unlock namespace.
 `@tastic/achievements/game-center` reports one profile's unlocks to Apple's Game Center. Game Center belongs to
 the Apple account signed in on the device, and a device can have many profiles, so exactly one of them
 reports: the owner ([`@tastic/profile`](https://github.com/jayrdeaton/react-native-game-profile)'s
-`getOwner`, marked with a crown in Edit Profile). Everyone else's unlocks stay in the game. A game that
-doesn't call it is unaffected.
+`getOwner`, marked with a crown in Edit Profile). Everyone else's unlocks stay in the game. A device with
+no profiles reports its own, device-wide unlocks. A game that doesn't call it is unaffected.
 
 ```tsx
 import { useGameCenterAchievements } from '@tastic/achievements/game-center'
 import { getOwner } from '@tastic/profile'
 
+const owner = getOwner(profiles)
+
 useGameCenterAchievements({
-  profileId: getOwner(profiles)?.id ?? null,
+  enabled: owner !== null || profiles.length === 0,
+  profileId: owner?.id ?? null, // null: the device's own unlocks
   achievements: ACHIEVEMENT_CATALOG,
   unlocked: unlockedAchievements, // from useAchievements
   idPrefix: 'klondike.',
@@ -358,9 +362,10 @@ useGameCenterAchievements({
 })
 ```
 
-Mount it once, beside `useAchievements`. It signs in as soon as there's an owner, which can put up Apple's
-sign-in screen, and never asks before that. Apple's own banner for an achievement stays off, so a game's
-toast is the only one. `onError` gets a report Game Center didn't take: the device was offline, or an id
+Mount it once, beside `useAchievements`. It signs in as soon as `enabled` is true, which can put up Apple's
+sign-in screen, and never asks before that. Keep it false until your profiles have loaded: an empty list
+that only hasn't been read yet would report the device's unlocks, and Apple never takes one back. Apple's
+own banner for an achievement stays off, so a game's toast is the only one. `onError` gets a report Game Center didn't take: the device was offline, or an id
 isn't in App Store Connect.
 
 `showGameCenterAchievements()` opens Apple's achievements screen over the app, for a button of your own, and
@@ -376,8 +381,8 @@ had reported.
 Each achievement's id in App Store Connect is `idPrefix` plus its catalog id, and can't be changed there
 once it's made. An app has one list, so give each game in a pack its own prefix. Apple takes 100
 achievements an app; `achievements` can be part of a catalog when a pack has more. Leave out
-`scope: 'device'` ones, which no profile unlocks and so are never reported. `getGameCenterIds(achievements,
-unlocked, profileId, idPrefix)` is the list on its own.
+`scope: 'device'` ones, which no profile unlocks: they're never reported, with or without an owner. `getGameCenterIds(achievements,
+unlocked, profileId, idPrefix)` is the list on its own, a null `profileId` being the device.
 
 ### Setting up an app
 
@@ -445,7 +450,8 @@ npm install @tastic/achievements
 The engine itself is plain functions with no dependencies. AsyncStorage is no longer a dependency:
 persistence is your store's redux-persist setup.
 
-No React Native, Paper, Skia or Reanimated peers: nothing here renders.
+No Paper, Skia or Reanimated peers: nothing here renders. `@rific/core` needs `react-native` itself, for
+parts this package doesn't use.
 
 ---
 

@@ -1,7 +1,7 @@
 {
   "name": "@tastic/achievements",
   "version": "0.6.1",
-  "description": "Achievement and stats engine for local-multiplayer React Native games: a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the win/day-streak primitives a game's own outcome funnel composes, plus Apple Game Center reporting in the ./game-center subpath",
+  "description": "Achievement and stats engine for React Native games: a generic tiered achievement catalog evaluated as pure predicates over whatever stats shape a game defines, per-profile unlock namespacing, Redux-backed persistence with a self-healing re-sweep, and the win/day-streak primitives a game's own outcome funnel composes, plus Apple Game Center reporting in the ./game-center subpath",
   "keywords": [
     "react-native",
     "expo",
@@ -77,7 +77,7 @@
     "@infinitetoken/jest-config": "^0.5.3",
     "@infinitetoken/tsconfig": "^0.7.0",
     "@reduxjs/toolkit": "^2.17.0",
-    "@rific/core": "^0.5.2",
+    "@rific/core": "^0.6.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/jest": "^30.0.0",
@@ -91,6 +91,7 @@
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-native": "^0.88.2",
     "react-redux": "^9.3.3",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3"
